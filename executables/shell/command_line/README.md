@@ -302,10 +302,7 @@ The default `process-control` Cargo feature adds two built-in commands.
   one second, it sends Kill and reports that exit is unconfirmed. Only the
   task owner and root can stop it. A task that does not check for signals
   stops only when it exits. The native applications Activity, Files, Settings
-  and Terminal do not check for signals yet
-  ([#545](https://github.com/xila-project/applications/issues/545)), so
-  `stop` on one of them reports that exit is unconfirmed and the application
-  stops only when it exits.
+  and Terminal check for signals.
 
 ## Running a command as root
 
@@ -334,9 +331,7 @@ the password. A first password for a seeded account gives the same warning.
   the shell ends instead of reading it as a command.
 - Account records are readable by root only, so the password is checked in a
   short-lived task of its own that runs as root and runs nothing else.
-- The Shell overwrites its password buffer and each input byte after use. The
-  hash device that the check writes the password to keeps its own state; see
-  xila-project/platforms#168.
+- The Shell overwrites its password buffer and each input byte after use.
 - Each user has at most one attempt in progress, across every shell; a
   concurrent attempt is refused. An attempt counts as a failure from the moment
   its password is read until it succeeds, so interrupting the check cannot hide
@@ -385,8 +380,13 @@ one from a user session, run `sudo /applications/executables/command_line_shell`
   access to the Wi-Fi device.
 - `wifi connect NAME` joins a network. Quote a name that contains
   spaces. Scan first to identify the security of the network. When a name
-  appears on both open and secured access points, the command selects a
-  secured one. The shell
+  appears on more than one access point, the command selects a secured one
+  before an open one, then one that the radio supports, then the strongest
+  one. It does not replace a secured network with an open one. Before it
+  connects, it shows the security that it uses, for example `(open)`. A
+  radio without WPA2/WPA3 support uses WPA2 on a WPA2/WPA3 network. The
+  command sees only the access points that the driver keeps from the scan
+  (16 with the Espressif driver). The shell
   reads the password from standard input with terminal echo off. For a
   network absent from the scan results, submit an empty line for an open
   network or a password for WPA2 Personal. The Espressif driver saves a
