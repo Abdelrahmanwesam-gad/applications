@@ -867,6 +867,8 @@ async fn a_package_with_services_is_refused() {
 }
 
 mod downgrade;
+#[cfg(feature = "fleet")]
+mod fleet;
 mod recovery;
 #[cfg(feature = "package-services")]
 mod services;
