@@ -44,6 +44,8 @@ pub struct ServiceFile {
     pub name: String,
     contents: String,
     network: NetworkRights,
+    /// Whether it starts another program than the WebAssembly runtime.
+    native: bool,
 }
 
 fn path(name: &str) -> String {
@@ -102,14 +104,14 @@ async fn read(
         let contents = String::from_utf8(bytes)
             .unwrap_or_default()
             .replace("\"@bundle/", &bundle);
-        let network = Service::from_json(&contents)
+        let service = Service::from_json(&contents)
             .filter(|_| contents.len() <= MAXIMUM_FILE_SIZE)
-            .ok_or_else(|| format!("the service file {entry} is not valid"))?
-            .network;
+            .ok_or_else(|| format!("the service file {entry} is not valid"))?;
         services.push(ServiceFile {
             name: format!("{package}.{entry}"),
+            network: service.network,
+            native: is_native(&service),
             contents,
-            network,
         });
     }
     Ok(services)
@@ -122,8 +124,10 @@ async fn read(
 /// a package gets one only with `--allow-services`.
 /// A newer version keeps the approval if the pinned package key ties both
 /// versions to one publisher, and if each service is installed with the same or
-/// more network rights. `newer` tells that a key verified the new version, and
-/// that `installation::activate` refuses an older one.
+/// more network rights. A native service must also replace a native service: the
+/// administrator approved a WebAssembly service with the limits of its runtime.
+/// `newer` tells that a key verified the new version, and that
+/// `installation::activate` refuses an older one.
 pub async fn check(
     session: &mut Session,
     staging: &str,
@@ -171,7 +175,10 @@ pub async fn check(
                     .ok()
                     .flatten()
                     .and_then(|bytes| Service::from_json(core::str::from_utf8(&bytes).ok()?))
-                    .is_some_and(|installed| installed.network.contains(service.network));
+                    .is_some_and(|installed| {
+                        installed.network.contains(service.network)
+                            && (!service.native || is_native(&installed))
+                    });
         }
     }
     // A removal and a version without services keep the home, and an archive of
@@ -201,6 +208,11 @@ pub async fn check(
 /// The path of the WebAssembly runtime, the only program that runs a module.
 /// The name of a file does not show its format: Core reads its first bytes.
 const WEBASSEMBLY_RUNTIME: &str = "/applications/executables/wasm";
+
+/// Whether `service` starts another program than the WebAssembly runtime.
+fn is_native(service: &Service) -> bool {
+    service.executable != WEBASSEMBLY_RUNTIME
+}
 
 /// The user of the services, what each one starts, and what they can do. The
 /// quotes escape the characters that change a terminal.
@@ -234,7 +246,7 @@ fn describe(services: &[ServiceFile]) -> String {
         if service.network == NetworkRights::NONE {
             text.push_str(" none");
         }
-        native |= service.executable != WEBASSEMBLY_RUNTIME;
+        native |= file.native;
     }
     let connects = |service: &ServiceFile| service.network.contains(NetworkRights::CONNECT);
     text.push_str(if services.iter().any(connects) {
